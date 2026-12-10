@@ -15,6 +15,8 @@ import (
 
 type splitterFunc func(context.Context, io.Reader, func(io.Reader) error) error
 
+func (f splitterFunc) ChunkExt() string { return ".wav" }
+
 func (f splitterFunc) Split(ctx context.Context, r io.Reader, emit func(io.Reader) error) error {
 	return f(ctx, r, emit)
 }
@@ -52,7 +54,7 @@ func TestTranscribeAudioToolLargeMP3(t *testing.T) {
 	})
 	savedDir := filepath.Join(dir, "transcripts")
 	tool := NewTranscribeAudioTool(switchWith(media.Services{Transcriber: tr}), media.NewDirTranscriptStore(savedDir))
-	tool.splitter = splitterFunc(func(_ context.Context, _ io.Reader, emit func(io.Reader) error) error {
+	tool.splitters[".mp3"] = splitterFunc(func(_ context.Context, _ io.Reader, emit func(io.Reader) error) error {
 		if err := emit(strings.NewReader("chunk-0001.wav")); err != nil {
 			return err
 		}
@@ -95,7 +97,7 @@ func TestTranscribeAudioToolCancellationStopsChunks(t *testing.T) {
 		return "", reqCtx.Err()
 	})
 	tool := NewTranscribeAudioTool(switchWith(media.Services{Transcriber: tr}), media.NewDirTranscriptStore(dir))
-	tool.splitter = splitterFunc(func(_ context.Context, _ io.Reader, emit func(io.Reader) error) error {
+	tool.splitters[".mp3"] = splitterFunc(func(_ context.Context, _ io.Reader, emit func(io.Reader) error) error {
 		if err := emit(strings.NewReader("first")); err != nil {
 			return err
 		}
@@ -104,5 +106,67 @@ func TestTranscribeAudioToolCancellationStopsChunks(t *testing.T) {
 	_, err := tool.ExecuteContext(WithFileAccess(ctx, allowEverything{}), `{"path":`+jsonString(path)+`}`)
 	if !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "chunk 1") || uploads != 1 {
 		t.Fatalf("uploads %d, error %v", uploads, err)
+	}
+}
+
+func TestTranscribeAudioToolSplitsLargeAAC(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "long.AAC")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, transcribeMaxBytes+1); err != nil {
+		t.Fatal(err)
+	}
+	var files []string
+	tr := transcriberFunc(func(_ context.Context, req media.TranscriptionRequest) (string, error) {
+		files = append(files, req.Filename)
+		return "words", nil
+	})
+	tool := NewTranscribeAudioTool(switchWith(media.Services{Transcriber: tr}), media.NewDirTranscriptStore(t.TempDir()))
+	out, err := tool.ExecuteContext(openFiles(t), `{"path":`+jsonString(path)+`}`)
+	if err == nil || !errors.Is(err, media.ErrNotADTS) || len(files) != 0 {
+		t.Fatalf("non-ADTS file: output %q, uploads %v, error %v", out, files, err)
+	}
+
+	splitter := tool.splitters[".aac"]
+	if splitter.ChunkExt() != ".m4a" {
+		t.Fatalf("AAC chunks are %q, want .m4a", splitter.ChunkExt())
+	}
+	tool.splitters[".aac"] = splitterFunc(func(_ context.Context, _ io.Reader, emit func(io.Reader) error) error {
+		return emit(strings.NewReader("m4a"))
+	})
+	out, err = tool.ExecuteContext(openFiles(t), `{"path":`+jsonString(path)+`}`)
+	if err != nil || len(files) != 1 || !strings.HasSuffix(out, "words") {
+		t.Fatalf("output %q, uploads %v, error %v", out, files, err)
+	}
+}
+
+func TestTranscribeAudioToolSendsMP4InAACWhole(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "voice.aac")
+	content := "\x00\x00\x00\x18ftypM4A \x00\x00\x00\x00M4A isom audio"
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var uploads []string
+	tr := transcriberFunc(func(_ context.Context, req media.TranscriptionRequest) (string, error) {
+		data, err := io.ReadAll(req.Audio)
+		if err != nil || string(data) != content {
+			t.Fatalf("uploaded %q, error %v", data, err)
+		}
+		uploads = append(uploads, req.Filename)
+		return "hello", nil
+	})
+	tool := NewTranscribeAudioTool(switchWith(media.Services{Transcriber: tr}), media.NewDirTranscriptStore(t.TempDir()))
+	out, err := tool.ExecuteContext(openFiles(t), `{"path":`+jsonString(path)+`}`)
+	if err != nil || len(uploads) != 1 || uploads[0] != "voice.m4a" || !strings.HasSuffix(out, "hello") {
+		t.Fatalf("output %q, uploads %v, error %v", out, uploads, err)
+	}
+
+	if err := os.Truncate(path, transcribeMaxBytes+1); err != nil {
+		t.Fatal(err)
+	}
+	_, err = tool.ExecuteContext(openFiles(t), `{"path":`+jsonString(path)+`}`)
+	if err == nil || !strings.Contains(err.Error(), "too large to send whole") || len(uploads) != 1 {
+		t.Fatalf("uploads %v, error %v", uploads, err)
 	}
 }

@@ -24,28 +24,36 @@ const (
 	transcriptPreviewBytes = 1000
 )
 
-// supportedAudioExts lists the formats accepted by the transcription API.
+// supportedAudioExts lists the formats accepted by the transcription API,
+// plus .aac, which a splitter converts first.
 var supportedAudioExts = map[string]bool{
 	".mp3": true, ".mp4": true, ".mpeg": true, ".mpga": true, ".m4a": true,
 	".wav": true, ".webm": true, ".ogg": true, ".oga": true, ".flac": true,
+	".aac": true,
 }
 
 // TranscribeAudioTool transcribes a local audio file with the active
 // provider's transcription model.
 type TranscribeAudioTool struct {
-	source      media.Source
-	splitter    media.AudioSplitter
+	source media.Source
+	// splitters chunk the formats they key (lower-case extensions); other
+	// formats are uploaded whole.
+	splitters   map[string]media.AudioSplitter
 	transcripts media.TranscriptStore
 }
 
 func NewTranscribeAudioTool(source media.Source, transcripts media.TranscriptStore) *TranscribeAudioTool {
-	return &TranscribeAudioTool{source: source, splitter: media.NewMP3Splitter(), transcripts: transcripts}
+	return &TranscribeAudioTool{
+		source:      source,
+		splitters:   map[string]media.AudioSplitter{".mp3": media.NewMP3Splitter(), ".aac": media.NewAACSplitter()},
+		transcripts: transcripts,
+	}
 }
 
 func (t *TranscribeAudioTool) Definition() Definition {
 	return Definition{
 		Name:         TranscribeAudioToolName,
-		Description:  "Transcribe a local audio file (mp3, m4a, wav, webm, ogg, flac, mp4, mpeg) to text. MP3s are automatically split near pauses into chunks up to five minutes. Other formats are limited to 25 MiB per file. Long transcripts return a local path and preview; use read_file to page through the full text.",
+		Description:  "Transcribe a local audio file (mp3, aac, m4a, wav, webm, ogg, flac, mp4, mpeg) to text. Long MP3 and AAC files are split automatically (MP3 near pauses, AAC every five minutes). Other formats are limited to 25 MiB per file. Long transcripts return a local path and preview; use read_file to page through the full text.",
 		DeferLoading: true,
 		Parameters: map[string]any{
 			"type": "object",
@@ -87,7 +95,7 @@ func (t *TranscribeAudioTool) ExecuteContext(ctx context.Context, argsJSON strin
 	}
 	ext := strings.ToLower(filepath.Ext(path))
 	if !supportedAudioExts[ext] {
-		return "", fmt.Errorf("unsupported audio format %q (supported: mp3, mp4, mpeg, mpga, m4a, wav, webm, ogg, flac)", ext)
+		return "", fmt.Errorf("unsupported audio format %q (supported: mp3, aac, mp4, mpeg, mpga, m4a, wav, webm, ogg, flac)", ext)
 	}
 	info, err := os.Stat(path)
 	if err != nil {
@@ -99,7 +107,8 @@ func (t *TranscribeAudioTool) ExecuteContext(ctx context.Context, argsJSON strin
 	if !info.Mode().IsRegular() {
 		return "", errors.New("path must be a regular file")
 	}
-	if ext != ".mp3" && info.Size() > transcribeMaxBytes {
+	splitter := t.splitters[ext]
+	if splitter == nil && info.Size() > transcribeMaxBytes {
 		return "", fmt.Errorf("file is %.1f MiB; the limit for %s is 25 MiB — split the audio or convert it to MP3 first", float64(info.Size())/(1<<20), ext)
 	}
 
@@ -139,18 +148,20 @@ func (t *TranscribeAudioTool) ExecuteContext(ctx context.Context, argsJSON strin
 		}
 		return nil
 	}
-	if ext == ".mp3" {
+	if splitter != nil {
 		var chunk int
-		err = t.splitter.Split(ctx, f, func(audio io.Reader) error {
+		err = splitter.Split(ctx, f, func(audio io.Reader) error {
 			chunk++
-			if err := upload(audio, fmt.Sprintf("chunk-%04d.wav", chunk)); err != nil {
-				return fmt.Errorf("transcribe MP3 chunk %d: %w", chunk, err)
+			if err := upload(audio, fmt.Sprintf("chunk-%04d%s", chunk, splitter.ChunkExt())); err != nil {
+				return fmt.Errorf("transcribe %s chunk %d: %w", strings.ToUpper(ext[1:]), chunk, err)
 			}
 			return nil
 		})
-		if chunk == 0 && errors.Is(err, media.ErrMP3DecodeStart) && ctx.Err() == nil && info.Size() <= transcribeMaxBytes {
-			// Keep support for provider-decodable variants the local decoder cannot open.
-			err = upload(io.NewSectionReader(f, 0, info.Size()), name)
+		if whole := (*media.WholeFileError)(nil); chunk == 0 && errors.As(err, &whole) && ctx.Err() == nil {
+			if info.Size() > transcribeMaxBytes {
+				return "", fmt.Errorf("%w, and at %.1f MiB it is too large to send whole (limit 25 MiB)", err, float64(info.Size())/(1<<20))
+			}
+			err = upload(io.NewSectionReader(f, 0, info.Size()), strings.TrimSuffix(name, filepath.Ext(name))+whole.Ext)
 		}
 	} else {
 		err = upload(f, name)

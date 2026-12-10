@@ -22,29 +22,22 @@ const (
 	quietRMS         = 327                // about -40 dBFS
 )
 
-// ErrMP3DecodeStart means the local decoder could not open the stream. A
-// caller can still give the original file to a provider that handles it.
-var ErrMP3DecodeStart = errors.New("cannot start decoding MP3")
-
-// AudioSplitter emits independently playable chunks in order. Each reader
-// must be consumed before the callback returns.
-type AudioSplitter interface {
-	Split(ctx context.Context, audio io.Reader, emit func(io.Reader) error) error
-}
-
 func NewMP3Splitter() AudioSplitter { return mp3Splitter{} }
 
 type mp3Splitter struct{}
 
+func (mp3Splitter) ChunkExt() string { return ".wav" }
+
 func (mp3Splitter) Split(ctx context.Context, audio io.Reader, emit func(io.Reader) error) error {
 	stream := bufio.NewReader(contextReader{ctx, audio})
+	// A provider may still decode variants the local decoder cannot open.
 	if err := skipID3v2(stream); err != nil {
-		return fmt.Errorf("%w: %w", ErrMP3DecodeStart, err)
+		return &WholeFileError{Ext: ".mp3", Err: fmt.Errorf("cannot start decoding MP3: %w", err)}
 	}
 	// Do not expose Seek: go-mp3 would scan and index the entire file upfront.
 	decoder, err := mp3.NewDecoder(stream)
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrMP3DecodeStart, err)
+		return &WholeFileError{Ext: ".mp3", Err: fmt.Errorf("cannot start decoding MP3: %w", err)}
 	}
 	return splitStereoPCM(ctx, decoder, decoder.SampleRate(), maxChunkDuration, pauseSearch, emit)
 }

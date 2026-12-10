@@ -54,6 +54,27 @@ type Transcriber interface {
 	Transcribe(ctx context.Context, req TranscriptionRequest) (string, error)
 }
 
+// AudioSplitter turns one audio file into independently playable chunks
+// that a Transcriber accepts, emitted in order. Each reader must be consumed
+// before the callback returns. Before emitting anything, Split may instead
+// return a *WholeFileError: the file cannot or need not be split, and the
+// caller should send it whole.
+type AudioSplitter interface {
+	// ChunkExt is the file extension of every chunk, e.g. ".wav".
+	ChunkExt() string
+	Split(ctx context.Context, audio io.Reader, emit func(io.Reader) error) error
+}
+
+// WholeFileError means a splitter did not split the audio, but a Transcriber
+// accepts the original file as is when it is named with extension Ext.
+type WholeFileError struct {
+	Ext string
+	Err error
+}
+
+func (e *WholeFileError) Error() string { return e.Err.Error() }
+func (e *WholeFileError) Unwrap() error { return e.Err }
+
 // Services bundles the media capabilities of the active provider.
 // A nil field means the capability is not configured.
 type Services struct {

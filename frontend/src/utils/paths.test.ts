@@ -16,7 +16,7 @@ describe('file kinds', () => {
   it('detects raster images and audio by extension, case-insensitively', () => {
     expect(['a.png', 'b.JPG', 'c.jpeg', 'd.webp', 'e.tiff'].every(isRasterImageFilePath)).toBe(true)
     expect(isRasterImageFilePath('logo.svg')).toBe(false)
-    expect(['a.mp3', 'b.M4A', 'c.wav', 'd.flac'].every(isAudioFilePath)).toBe(true)
+    expect(['a.mp3', 'b.M4A', 'c.wav', 'd.flac', 'e.AAC'].every(isAudioFilePath)).toBe(true)
     expect(isAudioFilePath('movie.mkv')).toBe(false)
   })
 

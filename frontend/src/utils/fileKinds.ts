@@ -11,7 +11,7 @@ export function isRasterImageFilePath(path: string): boolean {
 
 /** Audio formats accepted by the transcribe_audio tool (aligned with tools/transcribe_audio.go). */
 export function isAudioFilePath(path: string): boolean {
-  return /\.(mp3|mp4|mpeg|mpga|m4a|wav|webm|ogg|oga|flac)$/i.test(path.trim())
+  return /\.(mp3|aac|mp4|mpeg|mpga|m4a|wav|webm|ogg|oga|flac)$/i.test(path.trim())
 }
 
 /** True for images created by the generate_image tool. */
