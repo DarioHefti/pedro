@@ -18,14 +18,14 @@ env:
   NODE_VERSION: '20'
 
 jobs:
-  # Builds run in order of priority: macOS Apple Silicon, then Linux, then the
-  # rest in parallel. A later build still runs when an earlier one fails.
+  # Builds run in order of priority: macOS (Apple Silicon only), then Linux,
+  # then Windows. A later build still runs when an earlier one fails.
   build-macos-arm64:
     runs-on: macos-latest
     strategy:
       matrix:
         arch: [arm64]
-    steps: &macos-steps
+    steps:
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -226,18 +226,9 @@ jobs:
           path: build/bin/pedro.exe
           if-no-files-found: error
 
-  build-macos-amd64:
-    needs: build-linux
-    if: ${{ !cancelled() }}
-    runs-on: macos-latest
-    strategy:
-      matrix:
-        arch: [amd64]
-    steps: *macos-steps
-
-  # Apple Silicon and Linux are required; the other builds are attached when they succeed.
+  # macOS and Linux are required; Windows files are attached when that build succeeds.
   release:
-    needs: [build-macos-arm64, build-linux, build-windows, build-macos-amd64]
+    needs: [build-macos-arm64, build-linux, build-windows]
     runs-on: ubuntu-latest
     if: >-
       ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v')
@@ -274,18 +265,11 @@ jobs:
             cp artifacts/pedro-windows-amd64/pedro.exe release/Pedro-windows-amd64.exe || echo "No Windows binary found"
           fi
           
-          # macOS DMGs
-          if [ -d "artifacts/pedro-macos-amd64-dmg" ]; then
-            cp artifacts/pedro-macos-amd64-dmg/*.dmg release/Pedro-macos-amd64.dmg || echo "No amd64 DMG found"
-          fi
+          # macOS (Apple Silicon only)
           if [ -d "artifacts/pedro-macos-arm64-dmg" ]; then
             cp artifacts/pedro-macos-arm64-dmg/*.dmg release/Pedro-macos-arm64.dmg || echo "No arm64 DMG found"
           fi
           
-          # macOS apps (already zipped)
-          if [ -d "artifacts/pedro-macos-amd64-app" ]; then
-            cp artifacts/pedro-macos-amd64-app/*.zip release/Pedro-macos-amd64-app.zip || echo "No amd64 app zip found"
-          fi
           if [ -d "artifacts/pedro-macos-arm64-app" ]; then
             cp artifacts/pedro-macos-arm64-app/*.zip release/Pedro-macos-arm64-app.zip || echo "No arm64 app zip found"
           fi
