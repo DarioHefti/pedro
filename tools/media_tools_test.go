@@ -72,7 +72,7 @@ func TestGenerateImageToolEditsSourceImages(t *testing.T) {
 	}
 
 	// The earlier image is referenced by its chat URL, which the tool resolves.
-	out, err := tool.ExecuteContext(openFiles(t), `{"prompt":"replace the title with bla","images":[` + jsonString(attached) + `,` + jsonString(earlier.URL) + `]}`)
+	out, err := tool.ExecuteContext(openFiles(t), `{"prompt":"replace the title with bla","images":[`+jsonString(attached)+`,`+jsonString(earlier.URL)+`]}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestGenerateImageToolRejectsBadSources(t *testing.T) {
 		"missing":     `[` + jsonString(filepath.Join(dir, "nope.png")) + `]`,
 		"too many":    `[` + strings.TrimSuffix(strings.Repeat(jsonString(gif)+",", maxSourceImages+1), ",") + `]`,
 	} {
-		if _, err := tool.ExecuteContext(openFiles(t), `{"prompt":"x","images":` + images + `}`); err == nil {
+		if _, err := tool.ExecuteContext(openFiles(t), `{"prompt":"x","images":`+images+`}`); err == nil {
 			t.Errorf("%s: expected error", name)
 		}
 	}
@@ -154,7 +154,7 @@ func TestTranscribeAudioTool(t *testing.T) {
 	tr := &fakeTranscriber{}
 	tool := NewTranscribeAudioTool(switchWith(media.Services{Transcriber: tr}), media.NewDirTranscriptStore(t.TempDir()))
 
-	out, err := tool.ExecuteContext(openFiles(t), `{"path":` + jsonString(path) + `,"language":"de"}`)
+	out, err := tool.ExecuteContext(openFiles(t), `{"path":`+jsonString(path)+`,"language":"de"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func TestTranscribeAudioToolValidation(t *testing.T) {
 	}
 
 	unconfigured := NewTranscribeAudioTool(media.NewSwitch(), store)
-	if _, err := unconfigured.ExecuteContext(openFiles(t), `{"path":` + jsonString(ok) + `}`); err == nil || !strings.Contains(err.Error(), "not configured") {
+	if _, err := unconfigured.ExecuteContext(openFiles(t), `{"path":`+jsonString(ok)+`}`); err == nil || !strings.Contains(err.Error(), "not configured") {
 		t.Fatalf("expected not configured error, got %v", err)
 	}
 }

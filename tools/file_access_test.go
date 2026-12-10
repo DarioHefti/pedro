@@ -102,9 +102,15 @@ func TestFileToolsDenyWithoutAccess(t *testing.T) {
 	for name, run := range map[string]func() (string, error){
 		"read_file":      func() (string, error) { return NewReadFileTool().ExecuteContext(ctx, `{"path":`+string(path)+`}`) },
 		"parse_document": func() (string, error) { return NewParseDocumentTool().ExecuteContext(ctx, `{"path":`+string(path)+`}`) },
-		"grep":           func() (string, error) { return NewGrepTool().ExecuteContext(ctx, `{"pattern":"needle","path":`+string(folder)+`}`) },
-		"glob":           func() (string, error) { return NewGlobTool().ExecuteContext(ctx, `{"pattern":"*.txt","base_dir":`+string(folder)+`}`) },
-		"show_file_tree": func() (string, error) { return NewShowFileTreeTool().ExecuteContext(ctx, `{"path":`+string(folder)+`}`) },
+		"grep": func() (string, error) {
+			return NewGrepTool().ExecuteContext(ctx, `{"pattern":"needle","path":`+string(folder)+`}`)
+		},
+		"glob": func() (string, error) {
+			return NewGlobTool().ExecuteContext(ctx, `{"pattern":"*.txt","base_dir":`+string(folder)+`}`)
+		},
+		"show_file_tree": func() (string, error) {
+			return NewShowFileTreeTool().ExecuteContext(ctx, `{"path":`+string(folder)+`}`)
+		},
 		// Without any access in the context, nothing is readable either.
 		"read_file without access": func() (string, error) {
 			return NewReadFileTool().ExecuteContext(context.Background(), `{"path":`+string(path)+`}`)
