@@ -1,7 +1,11 @@
 /* Declares UI SDK's cascade layer first, so every unlayered rule below wins over it. */
 @layer ui-sdk;
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400..750;1,14..32,400&family=JetBrains+Mono:wght@400;500;600&display=swap');
+/* Fonts ship with the app: a remote stylesheet would hold back the first paint on every launch
+   until the network answered (and much longer on a slow or missing connection). */
+@import '@fontsource-variable/inter/opsz.css';
+@import '@fontsource-variable/inter/opsz-italic.css';
+@import '@fontsource-variable/jetbrains-mono/wght.css';
 
 @import './tokens.css';
 @import './base.css';

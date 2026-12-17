@@ -16,6 +16,8 @@
     "test:all": "npm run typecheck && npm run test && npm run test:e2e"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@streamdown/code": "^1.1.1",
     "@streamdown/mermaid": "^1.0.2",
     "@ui-sdk/core": "^0.1.0-beta.16",

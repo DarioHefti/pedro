@@ -6,8 +6,8 @@
  */
 
 :root {
-  --font-sans: 'Inter', 'InterVariable', system-ui, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
+  --font-sans: 'Inter Variable', 'Inter', 'InterVariable', system-ui, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
 
   /* Settings → Appearance. 1rem follows the interface size, so the whole UI scales with it. */
   --font-size-ui: var(--custom-ui-font-size, 13px);

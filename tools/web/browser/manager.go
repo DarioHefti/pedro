@@ -301,13 +301,41 @@ func (m *Manager) shutdownLocked() {
 		m.idle = nil
 	}
 	if m.browser != nil {
+		// Asks Chrome to quit: it closes its tabs and child processes itself.
 		_ = m.browser.Close()
 		m.browser = nil
 	}
 	if m.launcher != nil {
-		m.launcher.Kill()
-		m.launcher.Cleanup()
+		stopChrome(m.launcher, chromeExitGrace)
 		m.launcher = nil
+	}
+}
+
+// chromeExitGrace is how long Chrome may take to exit on its own before it is killed.
+const chromeExitGrace = 3 * time.Second
+
+// chromeProcess is a launched Chrome as go-rod's launcher controls it.
+type chromeProcess interface {
+	// Cleanup waits until Chrome has exited, then removes its profile folder.
+	Cleanup()
+	// Kill kills Chrome and its child processes. go-rod's always sleeps a second first.
+	Kill()
+}
+
+// stopChrome waits for a Chrome that was asked to quit to exit, then removes its profile.
+// Pedro's shutdown waits for this, so Kill, with its fixed one-second sleep, is only the
+// fallback for a Chrome that does not exit within grace.
+func stopChrome(p chromeProcess, grace time.Duration) {
+	exited := make(chan struct{})
+	go func() {
+		p.Cleanup()
+		close(exited)
+	}()
+	select {
+	case <-exited:
+	case <-time.After(grace):
+		p.Kill()
+		<-exited
 	}
 }
 
